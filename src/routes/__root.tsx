@@ -11,19 +11,8 @@ import React from 'react'
 const AUTH_ROUTES = ['/login', '/signup']
 
 function AnimatedOutlet() {
-  const location = useLocation()
   return (
-    <AnimatePresence mode="wait">
-      <motion.div
-        key={location.pathname}
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, y: -10 }}
-        transition={{ duration: 0.2, ease: 'easeInOut' }}
-      >
         <Outlet />
-      </motion.div>
-    </AnimatePresence>
   )
 }
 

@@ -1,6 +1,12 @@
 import { supabase } from "@/sync/supabase"
 
-export async function getSession(): Promise<{ userId: number; authUserId: string } | null> {
+type SessionData = { userId: number; authUserId: string } | null
+
+let cachedSession: SessionData = null
+let sessionPromise: Promise<SessionData> | null = null
+let initialized = false
+
+async function fetchSession(): Promise<SessionData> {
   const { data: { session } } = await supabase.auth.getSession()
   if (!session) return null
 
@@ -13,6 +19,40 @@ export async function getSession(): Promise<{ userId: number; authUserId: string
   if (error || !userRow) return null
 
   return { userId: userRow.id, authUserId: session.user.id }
+}
+
+// Call this once at app startup (e.g. in main.tsx)
+export function initAuthListener() {
+  if (initialized) return
+  initialized = true
+
+  // Prime the cache immediately
+  sessionPromise = fetchSession().then((s) => {
+    cachedSession = s
+    return s
+  })
+
+  // Keep cache in sync with auth changes (login/logout/token refresh)
+  supabase.auth.onAuthStateChange((_event, session) => {
+    sessionPromise = (session ? fetchSession() : Promise.resolve(null)).then((s) => {
+      cachedSession = s
+      return s
+    })
+  })
+}
+
+// beforeLoad calls this — fast after first load, no repeated DB hits
+export async function getSession(): Promise<SessionData> {
+  if (sessionPromise) return sessionPromise
+  sessionPromise = fetchSession().then((s) => {
+    cachedSession = s
+    return s
+  })
+  return sessionPromise
+}
+
+export function getCachedSession(): SessionData {
+  return cachedSession
 }
 
 export async function login(email: string, password: string) {
@@ -33,7 +73,7 @@ export async function signup(
   const { error: insertError } = await supabase
     .from('users')
     .insert({
-      auth_user_id: data.user.id, // 👈 the link
+      auth_user_id: data.user.id,
       full_name: fullName,
       username: username,
       password_hash: '',
@@ -46,7 +86,8 @@ export async function signup(
   }
 }
 
-
 export async function logout() {
+  cachedSession = null
+  sessionPromise = Promise.resolve(null)
   await supabase.auth.signOut()
 }

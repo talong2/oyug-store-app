@@ -5,6 +5,9 @@ import { RouterProvider, createRouter } from '@tanstack/react-router'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { Toaster } from 'sonner'
 import { routeTree } from './routeTree.gen' // appears after first npm run dev
+import { initAuthListener } from '@/services/auth.service'
+
+initAuthListener()
 
 const queryClient = new QueryClient()
 const router = createRouter({ routeTree })
