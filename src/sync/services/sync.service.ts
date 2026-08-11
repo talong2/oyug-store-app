@@ -642,7 +642,7 @@ export async function syncAll(): Promise<void> {
 // (table editor or SQL), the app never writes to them, it just mirrors
 // whatever rows exist remotely. Ids are shared between local and Supabase.
 
-async function pullLookupTable<T extends { id?: number }>(
+async function pullLookupTable(
   tableName: "payment_methods" | "customer_types" | "credit_statuses",
   dexieTable: typeof db.payment_methods | typeof db.customer_types | typeof db.credit_statuses,
 ): Promise<void> {

@@ -54,7 +54,6 @@ export function DatePicker({ value, onChange, placeholder = "Pick a date", class
             }
             setOpen(false)
           }}
-          initialFocus
         />
       </PopoverContent>
     </Popover>
