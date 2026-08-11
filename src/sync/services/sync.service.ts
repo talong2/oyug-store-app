@@ -49,6 +49,25 @@ async function pushRiceTypeVariants(): Promise<void> {
     const parent = await db.rice_types.get(row.rice_type_id)
     if (!parent?.supabase_id) continue // parent not synced yet, retry next round
 
+    // Existing row already synced before (e.g. a price edit) → update, not insert.
+    if (row.supabase_id) {
+      const { error } = await supabase
+        .from("rice_types_variants")
+        .update({
+          weight_kg: row.weight_kg,
+          selling_price: row.selling_price,
+          is_sack: row.is_sack,
+        })
+        .eq("id", row.supabase_id)
+
+      if (error) {
+        console.error("Failed to update rice_type_variant", row.id, error)
+        continue
+      }
+      await db.rice_type_variants.update(row.id!, { synced: true })
+      continue
+    }
+
     const { data, error } = await supabase
       .from("rice_types_variants")
       .insert({
@@ -71,7 +90,6 @@ async function pushRiceTypeVariants(): Promise<void> {
     })
   }
 }
-
 async function pushPurchaseOrders(): Promise<void> {
   const rows = await db.purchase_orders.filter((r) => r.synced !== true).toArray()
   for (const row of rows) {
@@ -597,15 +615,20 @@ export async function pullRemoteChanges(): Promise<void> {
 }
 // ─── Combined entry point ──────────────────────────────────────────────────
 
-// sa loob ng sync.service.ts
-
 type SyncStatus = "idle" | "syncing" | "success" | "error"
+
+interface SyncSnapshot {
+  lastSyncedAt: Date | null
+  syncStatus: SyncStatus
+}
 
 let lastSyncedAt: Date | null = null
 let syncStatus: SyncStatus = "idle"
+let cachedSnapshot: SyncSnapshot = { lastSyncedAt, syncStatus }
 const listeners = new Set<() => void>()
 
 function notifyListeners() {
+  cachedSnapshot = { lastSyncedAt, syncStatus }
   listeners.forEach((fn) => fn())
 }
 
@@ -614,9 +637,10 @@ export function subscribeSyncStatus(fn: () => void) {
   return () => listeners.delete(fn)
 }
 
-export function getSyncSnapshot() {
-  return { lastSyncedAt, syncStatus }
+export function getSyncSnapshot(): SyncSnapshot {
+  return cachedSnapshot
 }
+
 
 export async function syncAll(): Promise<void> {
   syncStatus = "syncing"
