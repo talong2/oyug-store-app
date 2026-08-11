@@ -26,6 +26,12 @@ function RootComponent() {
     }
   }, [isAuthRoute])
 
+  React.useEffect(() => {
+    const handleOnline = () => syncAll()
+    window.addEventListener('online', handleOnline)
+    return () => window.removeEventListener('online', handleOnline)
+  }, [])
+
   if (isAuthRoute) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-muted">

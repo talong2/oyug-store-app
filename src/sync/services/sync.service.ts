@@ -597,15 +597,43 @@ export async function pullRemoteChanges(): Promise<void> {
 }
 // ─── Combined entry point ──────────────────────────────────────────────────
 
+// sa loob ng sync.service.ts
+
+type SyncStatus = "idle" | "syncing" | "success" | "error"
+
+let lastSyncedAt: Date | null = null
+let syncStatus: SyncStatus = "idle"
+const listeners = new Set<() => void>()
+
+function notifyListeners() {
+  listeners.forEach((fn) => fn())
+}
+
+export function subscribeSyncStatus(fn: () => void) {
+  listeners.add(fn)
+  return () => listeners.delete(fn)
+}
+
+export function getSyncSnapshot() {
+  return { lastSyncedAt, syncStatus }
+}
+
 export async function syncAll(): Promise<void> {
+  syncStatus = "syncing"
+  notifyListeners()
   try {
     await syncSuppliersFromSupabase()
     await syncReferenceTables()
     await pushPendingChanges()
     await pullRemoteChanges()
+    lastSyncedAt = new Date()
+    syncStatus = "success"
   } catch (err) {
     console.error("Sync failed:", err)
     toast.error("Couldn't sync with server — working offline")
+    syncStatus = "error"
+  } finally {
+    notifyListeners()
   }
 }
 

@@ -1,38 +1,79 @@
+// src/services/auth.service.ts
 import { supabase } from "@/sync/supabase"
 
 type SessionData = { userId: number; authUserId: string; fullName: string } | null
+
+const CACHE_KEY = "oyug_session_cache"
 
 let cachedSession: SessionData = null
 let sessionPromise: Promise<SessionData> | null = null
 let initialized = false
 
-async function fetchSession(): Promise<SessionData> {
-  const { data: { session } } = await supabase.auth.getSession()
-  if (!session) return null
-
-  const { data: userRow, error } = await supabase
-    .from('users')
-    .select('id, full_name')
-    .eq('auth_user_id', session.user.id)
-    .single()
-
-  if (error || !userRow) return null
-
-  return { userId: userRow.id, authUserId: session.user.id, fullName: userRow.full_name }
+function readCache(): SessionData {
+  try {
+    const raw = localStorage.getItem(CACHE_KEY)
+    return raw ? JSON.parse(raw) : null
+  } catch {
+    return null
+  }
 }
 
-// Call this once at app startup (e.g. in main.tsx)
+function writeCache(session: SessionData) {
+  try {
+    if (session) localStorage.setItem(CACHE_KEY, JSON.stringify(session))
+    else localStorage.removeItem(CACHE_KEY)
+  } catch {
+    // ignore storage errors
+  }
+}
+
+async function fetchSession(): Promise<SessionData> {
+  const { data: { session } } = await supabase.auth.getSession()
+
+  // No local Supabase session at all (e.g. never logged in, or explicitly
+  // logged out) — this is the only case that should send her to /login.
+  if (!session) {
+    writeCache(null)
+    return null
+  }
+
+  // We have a valid local Supabase session. Try to resolve the app-level
+  // user row, but if that network call fails (offline at the store),
+  // fall back to whatever we cached last time we were online — don't
+  // punish her with a forced logout just because there's no signal.
+  try {
+    const { data: userRow, error } = await supabase
+      .from('users')
+      .select('id, full_name')
+      .eq('auth_user_id', session.user.id)
+      .single()
+
+    if (error || !userRow) throw error ?? new Error("No user row")
+
+    const resolved: SessionData = {
+      userId: userRow.id,
+      authUserId: session.user.id,
+      fullName: userRow.full_name,
+    }
+    writeCache(resolved)
+    return resolved
+  } catch {
+    const cached = readCache()
+    // Only trust the cache if it matches the currently-logged-in auth user
+    if (cached && cached.authUserId === session.user.id) return cached
+    return null
+  }
+}
+
 export function initAuthListener() {
   if (initialized) return
   initialized = true
 
-  // Prime the cache immediately
   sessionPromise = fetchSession().then((s) => {
     cachedSession = s
     return s
   })
 
-  // Keep cache in sync with auth changes (login/logout/token refresh)
   supabase.auth.onAuthStateChange((_event, session) => {
     sessionPromise = (session ? fetchSession() : Promise.resolve(null)).then((s) => {
       cachedSession = s
@@ -41,7 +82,6 @@ export function initAuthListener() {
   })
 }
 
-// beforeLoad calls this — fast after first load, no repeated DB hits
 export async function getSession(): Promise<SessionData> {
   if (sessionPromise) return sessionPromise
   sessionPromise = fetchSession().then((s) => {
@@ -75,7 +115,7 @@ export async function signup(
     .insert({
       auth_user_id: data.user.id,
       full_name: fullName,
-      username: username,
+      username,
       password_hash: '',
       is_active: true,
     })
@@ -89,5 +129,6 @@ export async function signup(
 export async function logout() {
   cachedSession = null
   sessionPromise = Promise.resolve(null)
+  writeCache(null)
   await supabase.auth.signOut()
 }
