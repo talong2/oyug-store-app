@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
+import { getErrorMessage } from '@/lib/errors'
 
 export function SignupForm() {
   const navigate = useNavigate()
@@ -22,15 +23,15 @@ export function SignupForm() {
     try {
       await signup(email, password, fullName, username)
       navigate({ to: '/' })
-    } catch (err: any) {
-      setError(err.message ?? 'Signup failed')
+    } catch (err) {
+      setError(getErrorMessage(err, 'Signup failed'))
     } finally {
       setLoading(false)
     }
   }
 
   return (
-    <Card>
+    <Card className='mx-5'>
       <CardHeader>
         <CardTitle>Create an account</CardTitle>
         <CardDescription>Get started with OYUG Rice Store</CardDescription>

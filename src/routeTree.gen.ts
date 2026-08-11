@@ -14,7 +14,10 @@ import { Route as PagesRouteImport } from './routes/pages'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as PagesIndexRouteImport } from './routes/pages/index'
+import { Route as PagesSalesIndexRouteImport } from './routes/pages/sales/index'
+import { Route as PagesReportsIndexRouteImport } from './routes/pages/reports/index'
 import { Route as PagesProductsIndexRouteImport } from './routes/pages/products/index'
+import { Route as PagesExpensesIndexRouteImport } from './routes/pages/expenses/index'
 import { Route as PagesProductsInventoryInventoryRouteImport } from './routes/pages/products/inventory/inventory'
 
 const SignupRoute = SignupRouteImport.update({
@@ -42,9 +45,24 @@ const PagesIndexRoute = PagesIndexRouteImport.update({
   path: '/',
   getParentRoute: () => PagesRoute,
 } as any)
+const PagesSalesIndexRoute = PagesSalesIndexRouteImport.update({
+  id: '/sales/',
+  path: '/sales/',
+  getParentRoute: () => PagesRoute,
+} as any)
+const PagesReportsIndexRoute = PagesReportsIndexRouteImport.update({
+  id: '/reports/',
+  path: '/reports/',
+  getParentRoute: () => PagesRoute,
+} as any)
 const PagesProductsIndexRoute = PagesProductsIndexRouteImport.update({
   id: '/products/',
   path: '/products/',
+  getParentRoute: () => PagesRoute,
+} as any)
+const PagesExpensesIndexRoute = PagesExpensesIndexRouteImport.update({
+  id: '/expenses/',
+  path: '/expenses/',
   getParentRoute: () => PagesRoute,
 } as any)
 const PagesProductsInventoryInventoryRoute =
@@ -60,7 +78,10 @@ export interface FileRoutesByFullPath {
   '/pages': typeof PagesRouteWithChildren
   '/signup': typeof SignupRoute
   '/pages/': typeof PagesIndexRoute
+  '/pages/expenses/': typeof PagesExpensesIndexRoute
   '/pages/products/': typeof PagesProductsIndexRoute
+  '/pages/reports/': typeof PagesReportsIndexRoute
+  '/pages/sales/': typeof PagesSalesIndexRoute
   '/pages/products/inventory/inventory': typeof PagesProductsInventoryInventoryRoute
 }
 export interface FileRoutesByTo {
@@ -68,7 +89,10 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/signup': typeof SignupRoute
   '/pages': typeof PagesIndexRoute
+  '/pages/expenses': typeof PagesExpensesIndexRoute
   '/pages/products': typeof PagesProductsIndexRoute
+  '/pages/reports': typeof PagesReportsIndexRoute
+  '/pages/sales': typeof PagesSalesIndexRoute
   '/pages/products/inventory/inventory': typeof PagesProductsInventoryInventoryRoute
 }
 export interface FileRoutesById {
@@ -78,7 +102,10 @@ export interface FileRoutesById {
   '/pages': typeof PagesRouteWithChildren
   '/signup': typeof SignupRoute
   '/pages/': typeof PagesIndexRoute
+  '/pages/expenses/': typeof PagesExpensesIndexRoute
   '/pages/products/': typeof PagesProductsIndexRoute
+  '/pages/reports/': typeof PagesReportsIndexRoute
+  '/pages/sales/': typeof PagesSalesIndexRoute
   '/pages/products/inventory/inventory': typeof PagesProductsInventoryInventoryRoute
 }
 export interface FileRouteTypes {
@@ -89,7 +116,10 @@ export interface FileRouteTypes {
     | '/pages'
     | '/signup'
     | '/pages/'
+    | '/pages/expenses/'
     | '/pages/products/'
+    | '/pages/reports/'
+    | '/pages/sales/'
     | '/pages/products/inventory/inventory'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -97,7 +127,10 @@ export interface FileRouteTypes {
     | '/login'
     | '/signup'
     | '/pages'
+    | '/pages/expenses'
     | '/pages/products'
+    | '/pages/reports'
+    | '/pages/sales'
     | '/pages/products/inventory/inventory'
   id:
     | '__root__'
@@ -106,7 +139,10 @@ export interface FileRouteTypes {
     | '/pages'
     | '/signup'
     | '/pages/'
+    | '/pages/expenses/'
     | '/pages/products/'
+    | '/pages/reports/'
+    | '/pages/sales/'
     | '/pages/products/inventory/inventory'
   fileRoutesById: FileRoutesById
 }
@@ -154,11 +190,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PagesIndexRouteImport
       parentRoute: typeof PagesRoute
     }
+    '/pages/sales/': {
+      id: '/pages/sales/'
+      path: '/sales'
+      fullPath: '/pages/sales/'
+      preLoaderRoute: typeof PagesSalesIndexRouteImport
+      parentRoute: typeof PagesRoute
+    }
+    '/pages/reports/': {
+      id: '/pages/reports/'
+      path: '/reports'
+      fullPath: '/pages/reports/'
+      preLoaderRoute: typeof PagesReportsIndexRouteImport
+      parentRoute: typeof PagesRoute
+    }
     '/pages/products/': {
       id: '/pages/products/'
       path: '/products'
       fullPath: '/pages/products/'
       preLoaderRoute: typeof PagesProductsIndexRouteImport
+      parentRoute: typeof PagesRoute
+    }
+    '/pages/expenses/': {
+      id: '/pages/expenses/'
+      path: '/expenses'
+      fullPath: '/pages/expenses/'
+      preLoaderRoute: typeof PagesExpensesIndexRouteImport
       parentRoute: typeof PagesRoute
     }
     '/pages/products/inventory/inventory': {
@@ -173,13 +230,19 @@ declare module '@tanstack/react-router' {
 
 interface PagesRouteChildren {
   PagesIndexRoute: typeof PagesIndexRoute
+  PagesExpensesIndexRoute: typeof PagesExpensesIndexRoute
   PagesProductsIndexRoute: typeof PagesProductsIndexRoute
+  PagesReportsIndexRoute: typeof PagesReportsIndexRoute
+  PagesSalesIndexRoute: typeof PagesSalesIndexRoute
   PagesProductsInventoryInventoryRoute: typeof PagesProductsInventoryInventoryRoute
 }
 
 const PagesRouteChildren: PagesRouteChildren = {
   PagesIndexRoute: PagesIndexRoute,
+  PagesExpensesIndexRoute: PagesExpensesIndexRoute,
   PagesProductsIndexRoute: PagesProductsIndexRoute,
+  PagesReportsIndexRoute: PagesReportsIndexRoute,
+  PagesSalesIndexRoute: PagesSalesIndexRoute,
   PagesProductsInventoryInventoryRoute: PagesProductsInventoryInventoryRoute,
 }
 

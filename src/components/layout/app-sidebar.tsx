@@ -70,17 +70,17 @@ const data = {
           icon: ShoppingCart,
           isActive: true,
           items: [
-            { title: "All Sales", url: "/sales" },
+            { title: "All Sales", url: "/pages/sales" },
+            { title: "All Expenses", url: "/pages/expenses" },
           ],
         },
         {
-          title: "Analytics",
+          title: "Reports",
           url: ".",
           icon: BarChart2,
           isActive: true,
           items: [
-            { title: "Sales Report", url: "/reports/sales" },
-            { title: "Revenue", url: "/reports/revenue" },
+            { title: "Financial Summary", url: "/pages/reports" },
           ],
         },
       ],

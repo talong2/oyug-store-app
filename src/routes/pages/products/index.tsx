@@ -17,6 +17,11 @@ import {
 } from "lucide-react"
 import { db, type RiceType, type RiceTypeVariant } from "@/db/db"
 import { useLiveQuery } from "dexie-react-hooks"
+import { formatCurrency } from "@/lib/format"
+import { isSpecialRice } from "@/hooks/use-inventory"
+import { toast } from "sonner"
+import { updateVariantPrice } from "@/services/products.service"
+import { getErrorMessage } from '@/lib/errors'
 
 export const Route = createFileRoute('/pages/products/')({
   component: ProductsPage,
@@ -26,18 +31,6 @@ export const Route = createFileRoute('/pages/products/')({
 
 interface RiceTypeWithVariants extends RiceType {
   variants: RiceTypeVariant[]
-}
-
-// ─── Helpers ──────────────────────────────────────────────────────────────────
-
-function formatPrice(price: number) {
-  return `₱${price.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-}
-
-// Regular rice: weight_kg = 1, 25, 50 (is_sack = false/true)
-// Special rice: weight_kg = 5, 10 (fixed price per pack)
-function isSpecialRice(variants: RiceTypeVariant[]) {
-  return variants.some((v) => v.weight_kg === 5 || v.weight_kg === 10)
 }
 
 function getVariantLabel(v: RiceTypeVariant) {
@@ -132,7 +125,7 @@ function PriceCell({
       className={`group flex items-center gap-1.5 text-left ${isAutoComputed ? "cursor-default" : "cursor-pointer"}`}
     >
       <span className={`text-sm font-semibold ${isAutoComputed ? "text-muted-foreground" : "text-foreground"}`}>
-        {formatPrice(displayPrice)}
+        {formatCurrency(displayPrice)}
       </span>
       {!isAutoComputed && (
         <Pencil className="size-3 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" />
@@ -306,32 +299,12 @@ function ProductsPage() {
     const variant = variants?.find((v) => v.id === variantId)
     if (!variant) return
 
-    // If this is the per-kg variant, also auto-update computed variants
-    await db.transaction("rw", db.rice_type_variants, db.price_history, async () => {
-      // Save price history
-      await db.price_history.add({
-        product_variant_id: variantId,
-        old_price: variant.selling_price,
-        new_price: newPrice,
-        change_by_user_id: 1, // replace with actual user id
-        created_at: new Date(),
-      })
-
-      // Update this variant
-      await db.rice_type_variants.update(variantId, { selling_price: newPrice })
-
-      // If per-kg, cascade to 25kg and 50kg variants
-      if (variant.weight_kg === 1) {
-        const siblingVariants = variants?.filter(
-          (v) => v.rice_type_id === variant.rice_type_id && (v.weight_kg === 25 || v.weight_kg === 50)
-        ) ?? []
-        for (const sibling of siblingVariants) {
-          await db.rice_type_variants.update(sibling.id!, {
-            selling_price: newPrice * sibling.weight_kg,
-          })
-        }
-      }
-    })
+    try {
+      await updateVariantPrice(variant, newPrice)
+      toast.success("Price updated")
+    } catch (err) {
+      toast.error(getErrorMessage(err))
+    }
   }
 
   const isLoading = riceTypes === undefined || variants === undefined

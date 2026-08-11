@@ -18,7 +18,8 @@ export interface AddStockPayload {
   supplierId: number
   sackCount: number
   sackWeight: number
-  costPerKg: number
+  costPerSack: number
+  isSpecial: boolean
 }
 
 // ─── Writes ───────────────────────────────────────────────────────────────────
@@ -40,18 +41,11 @@ export async function addRiceTypeWithInitialDelivery(
     costPerSack,
   } = payload
 
-  const costPerKg = costPerSack / sackWeight
   const totalCost = sackCount * costPerSack
 
   await db.transaction(
     "rw",
-    [
-      db.rice_types,
-      db.rice_type_variants,
-      db.purchase_orders,
-      db.purchase_items,
-      db.inventory_batches,
-    ],
+    [db.rice_types, db.rice_type_variants, db.purchase_orders, db.inventory_batches],
     async () => {
       const riceTypeId = await db.rice_types.add({
         name: name.trim(),
@@ -78,29 +72,23 @@ export async function addRiceTypeWithInitialDelivery(
         supplier_id: supplierId,
         received_by_user_id: receivedByUserId,
         total_cost: totalCost,
-        created_at: new Date(),
-        synced: false,
-      })
-
-      const purchaseItemId = await db.purchase_items.add({
-        purchase_order_id: purchaseOrderId,
         rice_type_id: riceTypeId,
-        quantity_sacks: sackCount,
-        sack_weight_kg: sackWeight,
-        cost_per_kg: costPerKg,
+        sack_quan: sackCount,
+        cost_per_sack: costPerSack,
+        is_special: isSpecial,
+        sack_kg: sackWeight,
         created_at: new Date(),
         synced: false,
       })
 
       await db.inventory_batches.add({
+        purchase_order_id: purchaseOrderId,
         rice_type_id: riceTypeId,
-        source_purchase_item_id: purchaseItemId,
         sacks_remaining: sackCount,
-        opened_sacks_count: 0,
+        open_sacks_count: 0,
+        open_kg_remaining: 0,
         status: 0,
         created_at: new Date(),
-        weight_kg: sackWeight,
-        opened_kg_remaining: 0,
         synced: false,
       })
     },
@@ -112,40 +100,34 @@ export async function addStock(payload: AddStockPayload): Promise<void> {
   if (!session) throw new Error("Not logged in — cannot record who received this delivery.")
   const receivedByUserId = session.userId
 
-  const { riceTypeId, supplierId, sackCount, sackWeight, costPerKg } = payload
-  const totalCost = sackCount * sackWeight * costPerKg
+  const { riceTypeId, supplierId, sackCount, sackWeight, costPerSack, isSpecial } = payload
+  const totalCost = sackCount * costPerSack
 
   await db.transaction(
     "rw",
-    [db.purchase_orders, db.purchase_items, db.inventory_batches],
+    [db.purchase_orders, db.inventory_batches],
     async () => {
       const purchaseOrderId = await db.purchase_orders.add({
         supplier_id: supplierId,
         received_by_user_id: receivedByUserId,
         total_cost: totalCost,
-        created_at: new Date(),
-        synced: false,
-      })
-
-      const purchaseItemId = await db.purchase_items.add({
-        purchase_order_id: purchaseOrderId,
         rice_type_id: riceTypeId,
-        quantity_sacks: sackCount,
-        sack_weight_kg: sackWeight,
-        cost_per_kg: costPerKg,
+        sack_quan: sackCount,
+        cost_per_sack: costPerSack,
+        is_special: isSpecial,
+        sack_kg: sackWeight,
         created_at: new Date(),
         synced: false,
       })
 
       await db.inventory_batches.add({
+        purchase_order_id: purchaseOrderId,
         rice_type_id: riceTypeId,
-        source_purchase_item_id: purchaseItemId,
         sacks_remaining: sackCount,
-        opened_sacks_count: 0,
+        open_sacks_count: 0,
+        open_kg_remaining: 0,
         status: 0,
         created_at: new Date(),
-        weight_kg: sackWeight,
-        opened_kg_remaining: 0,
         synced: false,
       })
     },

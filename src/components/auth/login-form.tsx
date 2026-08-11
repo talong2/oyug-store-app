@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
+import { getErrorMessage } from "@/lib/errors"
 
 export function LoginForm() {
   const navigate = useNavigate()
@@ -20,15 +21,15 @@ export function LoginForm() {
     try {
       await login(email, password)
       navigate({ to: '/' })
-    } catch (err: any) {
-      setError(err.message ?? 'Login failed')
+    } catch (err) {
+      setError(getErrorMessage(err, 'Login failed'))
     } finally {
       setLoading(false)
     }
   }
 
   return (
-    <Card>
+    <Card className='mx-5'>
       <CardHeader>
         <CardTitle>Welcome back</CardTitle>
         <CardDescription>Sign in to your account</CardDescription>

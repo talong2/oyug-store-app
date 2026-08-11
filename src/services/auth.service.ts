@@ -1,6 +1,6 @@
 import { supabase } from "@/sync/supabase"
 
-type SessionData = { userId: number; authUserId: string } | null
+type SessionData = { userId: number; authUserId: string; fullName: string } | null
 
 let cachedSession: SessionData = null
 let sessionPromise: Promise<SessionData> | null = null
@@ -12,13 +12,13 @@ async function fetchSession(): Promise<SessionData> {
 
   const { data: userRow, error } = await supabase
     .from('users')
-    .select('id')
+    .select('id, full_name')
     .eq('auth_user_id', session.user.id)
     .single()
 
   if (error || !userRow) return null
 
-  return { userId: userRow.id, authUserId: session.user.id }
+  return { userId: userRow.id, authUserId: session.user.id, fullName: userRow.full_name }
 }
 
 // Call this once at app startup (e.g. in main.tsx)

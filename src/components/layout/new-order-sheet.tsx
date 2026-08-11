@@ -1,8 +1,7 @@
-// src/components/layout/new-order-sheet.tsx
 "use client"
 
 import * as React from "react"
-import { Plus, ShoppingCart, Package, User, Hash } from "lucide-react"
+import { Plus, ShoppingCart, Package, Hash, User } from "lucide-react"
 import {
   Sheet,
   SheetContent,
@@ -20,37 +19,113 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { db } from "@/db/db"
+import { useLiveQuery } from "dexie-react-hooks"
+import { createSale } from "@/services/sales.service"
+import { syncAll } from "@/sync/services/sync.service"
+import { toast } from "sonner"
+import { getErrorMessage } from "@/lib/errors"
+import { useNewOrder } from "@/context/new-order-context"
 
-const riceVariants = [
-  { label: "Sinandomeng", price: 68 },
-  { label: "NFA Premium", price: 45 },
-  { label: "Dinorado", price: 72 },
-  { label: "Jasmine", price: 65 },
-  { label: "Brown Rice", price: 70 },
-]
+function getVariantLabel(weightKg: number) {
+  if (weightKg === 1) return "Per kg"
+  if (weightKg === 5) return "5 kg pack"
+  if (weightKg === 10) return "10 kg pack"
+  if (weightKg === 25) return "Half sack (25 kg)"
+  if (weightKg === 50) return "1 sack (50 kg)"
+  return `${weightKg} kg`
+}
+
+function getUnitLabel(weightKg: number) {
+  return weightKg === 1 ? "kg" : "pack(s)"
+}
 
 export function NewOrderSheet() {
-  const [open, setOpen] = React.useState(false)
-  const [selectedRice, setSelectedRice] = React.useState("")
+  const { open, setOpen } = useNewOrder()
+  const [selectedRiceTypeId, setSelectedRiceTypeId] = React.useState("")
+  const [selectedVariantId, setSelectedVariantId] = React.useState("")
   const [qty, setQty] = React.useState("")
-  const [customer, setCustomer] = React.useState("")
+  const [customerName, setCustomerName] = React.useState("")
+  const [saving, setSaving] = React.useState(false)
 
-  const price = riceVariants.find((r) => r.label === selectedRice)?.price ?? 0
+  const riceTypes = useLiveQuery(
+    () => db.rice_types.filter((rt) => rt.is_active).toArray(),
+    [],
+  )
+  const variants = useLiveQuery(() => db.rice_type_variants.toArray(), [])
+  const isLoading = riceTypes === undefined || variants === undefined
+
+  const riceTypeOptions = React.useMemo(() => {
+    if (!riceTypes || !variants) return []
+    return riceTypes.filter((rt) =>
+      variants.some((v) => v.rice_type_id === rt.id && v.selling_price > 0),
+    )
+  }, [riceTypes, variants])
+
+  const packOptions = React.useMemo(() => {
+    if (!variants || !selectedRiceTypeId) return []
+    return variants
+      .filter(
+        (v) =>
+          String(v.rice_type_id) === selectedRiceTypeId && v.selling_price > 0,
+      )
+      .map((v) => ({
+        variantId: v.id!,
+        weightKg: v.weight_kg,
+        price: v.selling_price,
+        label: getVariantLabel(v.weight_kg),
+      }))
+      .sort((a, b) => a.weightKg - b.weightKg)
+  }, [variants, selectedRiceTypeId])
+
+  const selectedRiceType = riceTypeOptions.find(
+    (rt) => String(rt.id) === selectedRiceTypeId,
+  )
+  const selected = packOptions.find((o) => String(o.variantId) === selectedVariantId)
+  const price = selected?.price ?? 0
   const total = price * Number(qty || 0)
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault()
-    // TODO: hook up to your actual order logic
-    console.log({ customer, selectedRice, qty, total })
-    setOpen(false)
-    setSelectedRice("")
+  function handleRiceTypeChange(value: string) {
+    setSelectedRiceTypeId(value)
+    setSelectedVariantId("")
+  }
+
+  function resetForm() {
+    setSelectedRiceTypeId("")
+    setSelectedVariantId("")
     setQty("")
-    setCustomer("")
+    setCustomerName("")
+  }
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!selected || !selectedRiceType) return
+
+    setSaving(true)
+    try {
+      await createSale({
+        variantId: selected.variantId,
+        riceTypeId: selectedRiceType.id!,
+        weightKg: selected.weightKg,
+        quantity: Number(qty),
+        unitPrice: selected.price,
+        customerName: customerName.trim() || undefined,
+      })
+
+      toast.success("Order recorded")
+      setOpen(false)
+      resetForm()
+
+      syncAll()
+    } catch (err) {
+      toast.error(getErrorMessage(err))
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
     <>
-      {/* Floating Action Button */}
       <button
         onClick={() => setOpen(true)}
         className="fixed bottom-6 right-6 z-50 size-14 rounded-full bg-primary text-primary-foreground shadow-lg flex items-center justify-center transition-transform hover:scale-105 active:scale-95"
@@ -59,19 +134,17 @@ export function NewOrderSheet() {
         <Plus className="size-6" />
       </button>
 
-      {/* Bottom Sheet */}
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent
           side="bottom"
           className="rounded-t-2xl px-4 pb-8 pt-4 max-h-[85dvh] overflow-y-auto"
         >
-          {/* Drag handle */}
           <div className="mx-auto mb-4 h-1.5 w-10 rounded-full bg-muted" />
 
-          <SheetHeader className="mb-5 text-left">
+          <SheetHeader className="mb-1 text-left">
             <SheetTitle className="flex items-center gap-2 text-lg">
               <ShoppingCart className="size-5 text-primary" />
-              New Order
+              New Sale
             </SheetTitle>
             <SheetDescription className="text-xs">
               Fill in the details to record a new sales order.
@@ -79,46 +152,72 @@ export function NewOrderSheet() {
           </SheetHeader>
 
           <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-
-            {/* Customer Name */}
-            <div className="flex flex-col gap-1.5">
-              <Label className="text-xs text-muted-foreground flex items-center gap-1.5">
-                <User className="size-3.5" /> Customer Name
-              </Label>
-              <Input
-                placeholder="e.g. Maria Santos"
-                value={customer}
-                onChange={(e) => setCustomer(e.target.value)}
-                required
-              />
-            </div>
-
-            {/* Rice Variant */}
             <div className="flex flex-col gap-1.5">
               <Label className="text-xs text-muted-foreground flex items-center gap-1.5">
                 <Package className="size-3.5" /> Rice Variant
               </Label>
-              <Select onValueChange={setSelectedRice} value={selectedRice} required>
-                <SelectTrigger>
-                  <SelectValue placeholder="Select a variant" />
-                </SelectTrigger>
-                <SelectContent>
-                  {riceVariants.map((r) => (
-                    <SelectItem key={r.label} value={r.label}>
-                      <span>{r.label}</span>
-                      <span className="ml-2 text-muted-foreground text-xs">
-                        ₱{r.price}/kg
-                      </span>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <div className="flex gap-2">
+                <Select
+                  onValueChange={handleRiceTypeChange}
+                  value={selectedRiceTypeId}
+                  required
+                  disabled={isLoading || riceTypeOptions.length === 0}
+                >
+                  <SelectTrigger className="flex-1">
+                    <SelectValue
+                      placeholder={
+                        isLoading
+                          ? "Loading…"
+                          : riceTypeOptions.length === 0
+                          ? "No priced products"
+                          : "Select rice"
+                      }
+                    />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {riceTypeOptions.map((rt) => (
+                      <SelectItem key={rt.id} value={String(rt.id)}>
+                        {rt.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+
+                <Select
+                  onValueChange={setSelectedVariantId}
+                  value={selectedVariantId}
+                  required
+                  disabled={!selectedRiceTypeId || packOptions.length === 0}
+                >
+                  <SelectTrigger className="w-[136px] shrink-0">
+                    <SelectValue placeholder="Pack" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {packOptions.map((o) => (
+                      <SelectItem key={o.variantId} value={String(o.variantId)}>
+                        <div className="flex flex-col">
+                          <span>{o.label}</span>
+                          <span className="text-muted-foreground text-[11px]">
+                            ₱{o.price.toLocaleString()}
+                            {o.weightKg === 1 ? "/kg" : ""}
+                          </span>
+                        </div>
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              {!isLoading && riceTypeOptions.length === 0 && (
+                <p className="text-[11px] text-amber-600">
+                  No products with a set price yet — add pricing in Products first.
+                </p>
+              )}
             </div>
 
-            {/* Quantity */}
             <div className="flex flex-col gap-1.5">
               <Label className="text-xs text-muted-foreground flex items-center gap-1.5">
-                <Hash className="size-3.5" /> Quantity (kg)
+                <Hash className="size-3.5" />
+                Quantity{selected ? ` (${getUnitLabel(selected.weightKg)})` : ""}
               </Label>
               <Input
                 type="number"
@@ -126,11 +225,23 @@ export function NewOrderSheet() {
                 placeholder="e.g. 5"
                 value={qty}
                 onChange={(e) => setQty(e.target.value)}
+                disabled={!selected}
                 required
               />
             </div>
 
-            {/* Total Preview */}
+            <div className="flex flex-col gap-1.5">
+              <Label className="text-xs text-muted-foreground flex items-center gap-1.5">
+                <User className="size-3.5" />
+                Customer Name <span className="text-muted-foreground/60">(optional)</span>
+              </Label>
+              <Input
+                placeholder="e.g. Aling Nena"
+                value={customerName}
+                onChange={(e) => setCustomerName(e.target.value)}
+              />
+            </div>
+
             {total > 0 && (
               <div className="flex items-center justify-between rounded-xl bg-muted px-4 py-3">
                 <span className="text-sm text-muted-foreground">Total</span>
@@ -140,7 +251,6 @@ export function NewOrderSheet() {
               </div>
             )}
 
-            {/* Actions */}
             <div className="flex gap-2 mt-2">
               <Button
                 type="button"
@@ -150,11 +260,14 @@ export function NewOrderSheet() {
               >
                 Cancel
               </Button>
-              <Button type="submit" className="flex-1">
-                Confirm Order
+              <Button
+                type="submit"
+                className="flex-1"
+                disabled={!selected || !qty || saving}
+              >
+                {saving ? "Saving…" : "Confirm Order"}
               </Button>
             </div>
-
           </form>
         </SheetContent>
       </Sheet>

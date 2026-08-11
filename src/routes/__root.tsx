@@ -1,9 +1,9 @@
 import { createRootRoute, Outlet, redirect, useLocation } from '@tanstack/react-router'
-import { AnimatePresence, motion } from 'framer-motion'
 import { SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { AppSidebar } from '@/components/layout/app-sidebar'
 import { NewOrderSheet } from '@/components/layout/new-order-sheet'
+import { NewOrderProvider } from '@/context/new-order-context'
 import { syncAll } from '@/sync/services/sync.service'
 import { getSession } from '@/services/auth.service'
 import React from 'react'
@@ -11,9 +11,7 @@ import React from 'react'
 const AUTH_ROUTES = ['/login', '/signup']
 
 function AnimatedOutlet() {
-  return (
-        <Outlet />
-  )
+  return <Outlet />
 }
 
 function RootComponent() {
@@ -28,7 +26,6 @@ function RootComponent() {
     }
   }, [isAuthRoute])
 
-  // Auth pages get clean layout
   if (isAuthRoute) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-muted">
@@ -42,17 +39,18 @@ function RootComponent() {
     )
   }
 
-  // App pages get sidebar layout
   return (
     <TooltipProvider>
-      <SidebarProvider>
-        <AppSidebar />
-        <main className="flex flex-1 flex-col p-4">
-          <SidebarTrigger />
-          <AnimatedOutlet />
-          <NewOrderSheet />
-        </main>
-      </SidebarProvider>
+      <NewOrderProvider>
+        <SidebarProvider>
+          <AppSidebar />
+          <main className="flex flex-1 flex-col p-4">
+            <SidebarTrigger />
+            <AnimatedOutlet />
+            <NewOrderSheet />
+          </main>
+        </SidebarProvider>
+      </NewOrderProvider>
     </TooltipProvider>
   )
 }

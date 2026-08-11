@@ -10,8 +10,7 @@ import {
   isSpecialRice,
   formatKg,
 } from "@/hooks/use-inventory"
-import type { RiceTypeWithInventory } from "@/hooks/use-inventory"
-import type { InventoryBatch } from "@/db/db"
+import type { RiceTypeWithInventory, BatchWithWeight } from "@/hooks/use-inventory"
 
 interface InventoryCardProps {
   riceType: RiceTypeWithInventory
@@ -111,14 +110,14 @@ export function InventoryCard({ riceType, onAddStock }: InventoryCardProps) {
 
         {expanded && riceType.batches.length > 0 && (
           <div className="mt-3 divide-y divide-border rounded-lg border overflow-hidden">
-            {riceType.batches.map((batch: InventoryBatch) => {
-              const weight = batch.weight_kg ?? 50
-              const kgRem = batch.opened_kg_remaining ?? 0
-              const sealed = batch.sacks_remaining - batch.opened_sacks_count
+            {riceType.batches.map((batch: BatchWithWeight) => {
+              const weight = batch.sack_kg ?? 50
+              const kgRem = batch.open_kg_remaining ?? 0
+              const sealed = batch.sacks_remaining - batch.open_sacks_count
               const statusLabel =
                 batch.status === 2
                   ? "Depleted"
-                  : batch.opened_sacks_count > 0
+                  : batch.open_sacks_count > 0
                   ? "Opened"
                   : "Sealed"
 
@@ -132,8 +131,8 @@ export function InventoryCard({ riceType, onAddStock }: InventoryCardProps) {
                       Batch #{batch.id} · {weight}kg sacks
                     </p>
                     <p className="text-[10px] text-muted-foreground">
-                      {sealed} sealed · {batch.opened_sacks_count} opened
-                      {batch.opened_sacks_count > 0 && ` (${formatKg(kgRem)} left)`}
+                      {sealed} sealed · {batch.open_sacks_count} opened
+                      {batch.open_sacks_count > 0 && ` (${formatKg(kgRem)} left)`}
                     </p>
                   </div>
                   <Badge
@@ -141,7 +140,7 @@ export function InventoryCard({ riceType, onAddStock }: InventoryCardProps) {
                     className={`text-[10px] ${
                       batch.status === 2
                         ? "text-muted-foreground"
-                        : batch.opened_sacks_count > 0
+                        : batch.open_sacks_count > 0
                         ? "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400"
                         : "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400"
                     }`}

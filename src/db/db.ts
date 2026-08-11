@@ -2,11 +2,13 @@ import Dexie, { type Table } from 'dexie';
 
 export interface CreditCust {
   id?: number;
+  supabase_id?: number;
   created_at?: Date;
   full_name: string;
   contact_number: string;
   address: string;
   notes: string;
+  synced?: boolean;
 }
 
 export interface CreditStatus {
@@ -17,12 +19,14 @@ export interface CreditStatus {
 
 export interface CreditTransaction {
   id?: number;
+  supabase_id?: number;
   created_at?: Date;
   customer_id: number;
   sale_id: number;
   amount: number;
   amount_paid: number;
   status: number;
+  synced?: boolean;
 }
 
 export interface CustomerType {
@@ -35,14 +39,13 @@ export interface InventoryBatch {
   id?: number;
   supabase_id?: number;
   created_at?: Date;
+  purchase_order_id: number;
   rice_type_id: number;
-  source_purchase_item_id: number;
   sacks_remaining: number;
-  opened_sacks_count: number;
+  open_sacks_count: number;
+  open_kg_remaining: number;
   status: number;
   synced?: boolean;
-  weight_kg: number;
-  opened_kg_remaining: number;
 }
 
 export interface PaymentMethod {
@@ -53,29 +56,19 @@ export interface PaymentMethod {
 
 export interface PriceHistory {
   id?: number;
+  supabase_id?: number;
   created_at?: Date;
   product_variant_id: number;
   old_price: number;
   new_price: number;
   change_by_user_id: number;
+  synced?: boolean;
 }
 
 export interface ProductStatus {
   id?: number;
   created_at?: Date;
   description: string;
-}
-
-export interface PurchaseItem {
-  id?: number;
-  supabase_id?: number;
-  created_at?: Date;
-  purchase_order_id: number;
-  rice_type_id: number;
-  quantity_sacks: number;
-  sack_weight_kg: number;
-  cost_per_kg: number;
-  synced?: boolean;
 }
 
 export interface PurchaseOrder {
@@ -85,6 +78,11 @@ export interface PurchaseOrder {
   supplier_id: number;
   received_by_user_id: number;
   total_cost: number;
+  rice_type_id: number;
+  sack_quan: number;
+  cost_per_sack: number;
+  is_special: boolean;
+  sack_kg: number;
   synced?: boolean;
 }
 
@@ -109,24 +107,38 @@ export interface RiceTypeVariant {
   synced?: boolean;
 }
 
-export interface SaleItem {
-  id?: number;
-  created_at?: Date;
-  sale_id: number;
-  product_variant_id: number;
-  quantity: number;
-  unit_price: number;
-  line_total: number;
-}
-
 export interface Sale {
   id?: number;
+  supabase_id?: number;
   created_at?: Date;
   sold_by_user_id: number;
   total: number;
   receipt_number: string;
-  customer_type: number;
-  payment_method: number;
+  rice_type_variant_id: number;
+  quantity: number;
+  customer_name?: string;
+  synced?: boolean;
+}
+
+export interface Expense {
+  id?: number;
+  supabase_id?: number;
+  created_at?: Date;
+  expense_date: Date;
+  amount: number;
+  description: string;   
+  recorded_by_user_id: number;
+  synced?: boolean;
+}
+
+export interface SaleBatchDeduction {
+  id?: number;
+  supabase_id?: number;
+  created_at?: Date;
+  sale_id: number;
+  inventory_batch_id: number;
+  kg_deducted: number;
+  cost_per_kg_snapshot: number;
   synced?: boolean;
 }
 
@@ -147,11 +159,11 @@ class OyugStoreDB extends Dexie {
   payment_methods!: Table<PaymentMethod>;
   price_history!: Table<PriceHistory>;
   product_statuses!: Table<ProductStatus>;
-  purchase_items!: Table<PurchaseItem>;
   purchase_orders!: Table<PurchaseOrder>;
+  expenses!: Table<Expense>;
   rice_types!: Table<RiceType>;
   rice_type_variants!: Table<RiceTypeVariant>;
-  sale_items!: Table<SaleItem>;
+  sale_batch_deductions!: Table<SaleBatchDeduction>;
   sales!: Table<Sale>;
   suppliers!: Table<Supplier>;
 
@@ -186,6 +198,35 @@ class OyugStoreDB extends Dexie {
       purchase_orders:   '++id, supplier_id, synced, supabase_id',
       purchase_items:    '++id, purchase_order_id, rice_type_id, synced, supabase_id',
       inventory_batches: '++id, rice_type_id, status, synced, supabase_id',
+    });
+
+    // v4: sales pipeline — add supabase_id mapping so sales, sale_items,
+    // credit_customers, and credit_transactions can two-way sync too.
+    this.version(4).stores({
+      sales:                '++id, synced, created_at, receipt_number, supabase_id',
+      sale_items:           '++id, sale_id, product_variant_id, synced, supabase_id',
+      credit_customers:     '++id, full_name, synced, supabase_id',
+      credit_transactions:  '++id, customer_id, sale_id, status, synced, supabase_id',
+    });
+
+    this.version(5).stores({
+      purchase_items: null, // drops the table
+      purchase_orders: '++id, supplier_id, rice_type_id, synced, supabase_id',
+      inventory_batches: '++id, purchase_order_id, rice_type_id, status, synced, supabase_id',
+    });
+
+    this.version(6).stores({
+      price_history: '++id, product_variant_id, synced, supabase_id',
+    });
+
+    this.version(7).stores({
+      sale_items: null,
+      sales: '++id, synced, created_at, receipt_number, supabase_id, rice_type_variant_id',
+      sale_batch_deductions: '++id, sale_id, inventory_batch_id, synced, supabase_id',
+    });
+
+    this.version(8).stores({
+      expenses: '++id, expense_date, synced, supabase_id',
     });
   }
 }
