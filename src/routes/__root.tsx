@@ -26,6 +26,29 @@ function RootComponent() {
     }
   }, [isAuthRoute])
 
+  // Sync when the user comes back to the app/tab, so changes made on another
+  // device show up without a manual refresh. Throttled to avoid spamming.
+  React.useEffect(() => {
+    if (isAuthRoute) return
+
+    const MIN_GAP_MS = 30_000
+    let lastRun = Date.now() // the startup sync above counts as the first run
+
+    const syncIfStale = () => {
+      if (document.visibilityState !== 'visible' || !navigator.onLine) return
+      if (Date.now() - lastRun < MIN_GAP_MS) return
+      lastRun = Date.now()
+      syncAll()
+    }
+
+    document.addEventListener('visibilitychange', syncIfStale)
+    window.addEventListener('focus', syncIfStale)
+    return () => {
+      document.removeEventListener('visibilitychange', syncIfStale)
+      window.removeEventListener('focus', syncIfStale)
+    }
+  }, [isAuthRoute])
+
   React.useEffect(() => {
     const handleOnline = () => syncAll()
     window.addEventListener('online', handleOnline)

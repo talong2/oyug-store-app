@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Package, Plus, Layers, ChevronDown, ChevronUp, Sparkles } from "lucide-react"
 import { StockBar } from "./stock-bar"
 import { SackPills } from "./sack-pills"
+import { formatCurrency } from "@/lib/format"
 import {
   computeStockSummary,
   isSpecialRice,
@@ -133,6 +134,15 @@ export function InventoryCard({ riceType, onAddStock }: InventoryCardProps) {
                     <p className="text-[10px] text-muted-foreground">
                       {sealed} sealed · {batch.open_sacks_count} opened
                       {batch.open_sacks_count > 0 && ` (${formatKg(kgRem)} left)`}
+                    </p>
+                    <p className="text-[10px] text-muted-foreground">
+                      Cost {formatCurrency(batch.cost_per_sack)} per sack ·{" "}
+                      {formatCurrency(batch.cost_per_kg)}/kg
+                      {batch.bought_at &&
+                        ` · ${new Date(batch.bought_at).toLocaleDateString("en-PH", {
+                          month: "short",
+                          day: "numeric",
+                        })}`}
                     </p>
                   </div>
                   <Badge

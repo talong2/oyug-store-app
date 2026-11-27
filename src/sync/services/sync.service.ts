@@ -642,10 +642,22 @@ export function getSyncSnapshot(): SyncSnapshot {
 }
 
 
+// supabase-js doesn't throw when the network is down, it returns an `error`
+// object, and every push/pull step above just logs it and moves on. Without
+// this check, a sync with no real internet would still end as "success".
+async function assertServerReachable(): Promise<void> {
+  const { error } = await supabase.from("payment_method").select("id").limit(1)
+  if (error && /fetch|network|load failed/i.test(error.message)) {
+    throw new Error("Server unreachable")
+  }
+}
+
 export async function syncAll(): Promise<void> {
+  if (syncStatus === "syncing") return // a sync is already running, don't overlap
   syncStatus = "syncing"
   notifyListeners()
   try {
+    await assertServerReachable()
     await syncSuppliersFromSupabase()
     await syncReferenceTables()
     await pushPendingChanges()

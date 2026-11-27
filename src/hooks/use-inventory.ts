@@ -1,7 +1,8 @@
 import * as React from "react"
 import { useLiveQuery } from "dexie-react-hooks"
 import { db } from "@/db/db"
-import type { RiceType, RiceTypeVariant, InventoryBatch, Supplier } from "@/db/db"
+import type { RiceType, RiceTypeVariant, InventoryBatch, PurchaseOrder, Supplier } from "@/db/db"
+import { costPerKgOf, latestPurchaseByRiceType, stockCostRange } from "@/lib/pricing"
 
 export { formatKg } from "@/lib/format"
 
@@ -16,6 +17,9 @@ export interface StockSummary {
 
 export interface BatchWithWeight extends InventoryBatch {
   sack_kg: number
+  cost_per_sack: number
+  cost_per_kg: number
+  bought_at?: Date
 }
 
 // ─── Helpers (pure, exported so components can use them) ──────────────────────
@@ -68,12 +72,18 @@ export interface UseInventoryResult {
   suppliers: Supplier[]
   lowStockCount: number
   lowStockItems: string[]
+  lowStockRiceTypes: RiceTypeWithInventory[]
   isLoading: boolean
 }
 
 export interface RiceTypeWithInventory extends RiceType {
   batches: BatchWithWeight[]
   variants: RiceTypeVariant[]
+  /** Most recent purchase for this rice type (the price we "follow" when restocking). */
+  latestPurchase?: PurchaseOrder
+  latestCostPerKg: number | null
+  /** Lowest/highest cost per kg among batches that still have stock. */
+  stockCostRange: { min: number; max: number } | null
 }
 
 export function useInventory(): UseInventoryResult {
@@ -86,13 +96,28 @@ export function useInventory(): UseInventoryResult {
   const combined = React.useMemo<RiceTypeWithInventory[]>(() => {
     if (!riceTypes || !variants || !batches || !purchaseOrders) return []
     const poById = new Map(purchaseOrders.map((po) => [po.id!, po]))
-    return riceTypes.map((rt) => ({
-      ...rt,
-      variants: variants.filter((v) => v.rice_type_id === rt.id),
-      batches: batches
-        .filter((b) => b.rice_type_id === rt.id)
-        .map((b) => ({ ...b, sack_kg: poById.get(b.purchase_order_id)?.sack_kg ?? 0 })),
-    }))
+    const latestByType = latestPurchaseByRiceType(purchaseOrders)
+    return riceTypes.map((rt) => {
+      const typeBatches = batches.filter((b) => b.rice_type_id === rt.id)
+      const latestPurchase = latestByType.get(rt.id!)
+      return {
+        ...rt,
+        variants: variants.filter((v) => v.rice_type_id === rt.id),
+        batches: typeBatches.map((b) => {
+          const po = poById.get(b.purchase_order_id)
+          return {
+            ...b,
+            sack_kg: po?.sack_kg ?? 0,
+            cost_per_sack: po?.cost_per_sack ?? 0,
+            cost_per_kg: po ? costPerKgOf(po) : 0,
+            bought_at: po?.created_at,
+          }
+        }),
+        latestPurchase,
+        latestCostPerKg: latestPurchase ? costPerKgOf(latestPurchase) : null,
+        stockCostRange: stockCostRange(typeBatches, poById),
+      }
+    })
   }, [riceTypes, variants, batches, purchaseOrders])
 
   const regularRice = combined.filter((rt) => !isSpecialRice(rt.variants))
@@ -108,5 +133,14 @@ export function useInventory(): UseInventoryResult {
   const isLoading =
     riceTypes === undefined || variants === undefined || batches === undefined || purchaseOrders === undefined
 
-  return { combined, regularRice, specialRice, suppliers, lowStockCount, lowStockItems, isLoading }
+  return {
+    combined,
+    regularRice,
+    specialRice,
+    suppliers,
+    lowStockCount,
+    lowStockItems,
+    lowStockRiceTypes,
+    isLoading,
+  }
 }

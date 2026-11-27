@@ -14,6 +14,8 @@ import type { Supplier } from "@/db/db"
 import { toast } from "sonner"
 import { getErrorMessage } from "@/lib/errors"
 import { StockDeliveryFields } from "./stock-delivery-fields"
+import { formatCurrency } from "@/lib/format"
+import { MARKUP_OPTIONS, suggestPricePerKg } from "@/lib/pricing"
 
 interface AddStockDialogProps {
   riceType: RiceTypeWithInventory | null
@@ -45,6 +47,15 @@ export function AddStockDialog({
     setSyncedRiceTypeId(riceType.id)
     setSackWeight(isSpecial ? "5" : "50")
   }
+
+  // Compare this delivery's cost with the last purchase, so a price change is obvious.
+  const newCostPerKg =
+    parseFloat(costPerSack) > 0 && parseInt(sackWeight) > 0
+      ? parseFloat(costPerSack) / parseInt(sackWeight)
+      : null
+  const lastCostPerKg = riceType?.latestCostPerKg ?? null
+  const costDiffPerKg =
+    newCostPerKg !== null && lastCostPerKg !== null ? newCostPerKg - lastCostPerKg : null
 
   function reset() {
     setSupplierId("")
@@ -113,6 +124,40 @@ export function AddStockDialog({
               onCostChange={setCostPerSack}
               costMode="perSack"
             />
+
+            {newCostPerKg !== null && lastCostPerKg !== null && costDiffPerKg !== null && (
+              <div className="rounded-lg border bg-muted/40 px-3 py-2 text-[11px] leading-relaxed text-muted-foreground">
+                {Math.abs(costDiffPerKg) < 0.005 ? (
+                  <>Same cost as the last purchase ({formatCurrency(lastCostPerKg)}/kg).</>
+                ) : (
+                  <>
+                    Last purchase: {formatCurrency(lastCostPerKg)}/kg. This one:{" "}
+                    {formatCurrency(newCostPerKg)}/kg (
+                    <span
+                      className={
+                        costDiffPerKg > 0
+                          ? "font-semibold text-red-600"
+                          : "font-semibold text-emerald-600"
+                      }
+                    >
+                      {costDiffPerKg > 0 ? "+" : "-"}
+                      {formatCurrency(Math.abs(costDiffPerKg))}/kg
+                    </span>
+                    ).
+                  </>
+                )}
+                {!isSpecial && (
+                  <>
+                    {" "}
+                    Suggested selling price:{" "}
+                    {MARKUP_OPTIONS.map((m) => formatCurrency(suggestPricePerKg(newCostPerKg, m))).join(
+                      " to ",
+                    )}
+                    /kg.
+                  </>
+                )}
+              </div>
+            )}
           </div>
         )}
 

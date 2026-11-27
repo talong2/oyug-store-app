@@ -2,10 +2,11 @@ import { createFileRoute } from "@tanstack/react-router"
 import * as React from "react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
-import { Plus, Package, AlertTriangle } from "lucide-react"
+import { Plus, Package } from "lucide-react"
 import { InventoryCard } from "@/components/inventory/inventory-card"
 import { AddRiceTypeDialog } from "@/components/inventory/add-rice-type-dialog"
 import { AddStockDialog } from "@/components/inventory/add-stock-dialog"
+import { RestockList } from "@/components/inventory/restock-list"
 import { useInventory } from "@/hooks/use-inventory"
 import type { RiceTypeWithInventory } from "@/hooks/use-inventory"
 
@@ -22,7 +23,7 @@ function InventoryPage() {
     regularRice,
     specialRice,
     suppliers,
-    lowStockCount,
+    lowStockRiceTypes,
     isLoading,
   } = useInventory()
 
@@ -49,19 +50,12 @@ function InventoryPage() {
         </Button>
       </div>
 
-      {/* Low stock banner */}
-      {lowStockCount > 0 && (
-        <div className="flex items-start gap-2.5 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-xl p-3">
-          <AlertTriangle className="size-4 text-amber-600 mt-0.5 shrink-0" />
-          <p className="text-xs text-amber-800 dark:text-amber-300 leading-relaxed">
-            <span className="font-semibold">
-              {lowStockCount} rice type{lowStockCount !== 1 ? "s" : ""}
-            </span>{" "}
-            {lowStockCount === 1 ? "is" : "are"} low or out of stock. Restock
-            soon.
-          </p>
-        </div>
-      )}
+      {/* Restock list: everything low or out of stock */}
+      <RestockList
+        items={lowStockRiceTypes}
+        suppliers={suppliers}
+        onAddStock={setRestockTarget}
+      />
 
       {/* States */}
       {isLoading ? (

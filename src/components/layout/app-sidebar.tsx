@@ -19,6 +19,8 @@ import {
 import { Link } from "@tanstack/react-router"
 import { NavMain } from "./nav-main"
 import { NavUser } from "./nav-user"
+import { DevResetButton } from "./dev-reset-button"
+import { SyncButton } from "./sync-button"
 
 const data = {
   navMain: [
@@ -135,6 +137,8 @@ export function AppSidebar() {
       </SidebarContent>
 
       <SidebarFooter>
+        <SyncButton />
+        <DevResetButton />
         <NavUser user={user} />
       </SidebarFooter>
 

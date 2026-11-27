@@ -15,13 +15,15 @@ import {
   AlertTriangle,
   Sparkles,
 } from "lucide-react"
-import { db, type RiceType, type RiceTypeVariant } from "@/db/db"
+import { db, type PurchaseOrder, type RiceType, type RiceTypeVariant } from "@/db/db"
 import { useLiveQuery } from "dexie-react-hooks"
 import { formatCurrency } from "@/lib/format"
 import { isSpecialRice } from "@/hooks/use-inventory"
 import { toast } from "sonner"
 import { updateVariantPrice } from "@/services/products.service"
 import { getErrorMessage } from '@/lib/errors'
+import { CostPriceInfo } from "@/components/shared/cost-price-info"
+import { costPerKgOf, latestPurchaseByRiceType, stockCostRange } from "@/lib/pricing"
 
 export const Route = createFileRoute('/pages/products/')({
   component: ProductsPage,
@@ -31,6 +33,9 @@ export const Route = createFileRoute('/pages/products/')({
 
 interface RiceTypeWithVariants extends RiceType {
   variants: RiceTypeVariant[]
+  latestPurchase?: PurchaseOrder
+  latestCostPerKg: number | null
+  stockCostRange: { min: number; max: number } | null
 }
 
 function getVariantLabel(v: RiceTypeVariant) {
@@ -202,6 +207,15 @@ function RegularRiceCard({
             <AlertTriangle className="size-3" /> No per-kg price set yet
           </p>
         )}
+
+        <CostPriceInfo
+          latestPurchase={riceType.latestPurchase}
+          latestCostPerKg={riceType.latestCostPerKg}
+          stockCostRange={riceType.stockCostRange}
+          variants={riceType.variants}
+          special={false}
+          onApply={onPriceSave}
+        />
       </CardContent>
     </Card>
   )
@@ -258,6 +272,15 @@ function SpecialRiceCard({
             </div>
           ))}
         </div>
+
+        <CostPriceInfo
+          latestPurchase={riceType.latestPurchase}
+          latestCostPerKg={riceType.latestCostPerKg}
+          stockCostRange={riceType.stockCostRange}
+          variants={riceType.variants}
+          special
+          onApply={onPriceSave}
+        />
       </CardContent>
     </Card>
   )
@@ -282,15 +305,30 @@ function ProductsPage() {
   // Live query from Dexie
   const riceTypes = useLiveQuery(() => db.rice_types.toArray(), [])
   const variants = useLiveQuery(() => db.rice_type_variants.toArray(), [])
+  const purchaseOrders = useLiveQuery(() => db.purchase_orders.toArray(), [])
+  const batches = useLiveQuery(() => db.inventory_batches.toArray(), [])
 
   // Combine
   const combined: RiceTypeWithVariants[] = React.useMemo(() => {
     if (!riceTypes || !variants) return []
-    return riceTypes.map((rt) => ({
-      ...rt,
-      variants: variants.filter((v) => v.rice_type_id === rt.id),
-    }))
-  }, [riceTypes, variants])
+    const pos = purchaseOrders ?? []
+    const poById = new Map(pos.map((po) => [po.id!, po]))
+    const latestByType = latestPurchaseByRiceType(pos)
+
+    return riceTypes.map((rt) => {
+      const latestPurchase = latestByType.get(rt.id!)
+      return {
+        ...rt,
+        variants: variants.filter((v) => v.rice_type_id === rt.id),
+        latestPurchase,
+        latestCostPerKg: latestPurchase ? costPerKgOf(latestPurchase) : null,
+        stockCostRange: stockCostRange(
+          (batches ?? []).filter((b) => b.rice_type_id === rt.id),
+          poById,
+        ),
+      }
+    })
+  }, [riceTypes, variants, purchaseOrders, batches])
 
   const regularRice = combined.filter((rt) => !isSpecialRice(rt.variants))
   const specialRice = combined.filter((rt) => isSpecialRice(rt.variants))
@@ -307,7 +345,11 @@ function ProductsPage() {
     }
   }
 
-  const isLoading = riceTypes === undefined || variants === undefined
+  const isLoading =
+    riceTypes === undefined ||
+    variants === undefined ||
+    purchaseOrders === undefined ||
+    batches === undefined
 
   return (
     <div className="flex flex-col gap-6 pb-8">
@@ -317,7 +359,7 @@ function ProductsPage() {
         <div>
           <h1 className="text-xl font-bold text-foreground leading-none">Products</h1>
           <p className="text-xs text-muted-foreground mt-1">
-            Tap a price to edit · bundle prices auto-compute from per-kg rate
+            Tap a price to edit · bundle prices auto-compute from per-kg rate · tap a suggestion to apply it
           </p>
         </div>
         <Button size="sm" className="gap-1.5 h-8 text-xs rounded-lg">
