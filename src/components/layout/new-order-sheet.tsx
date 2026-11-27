@@ -83,7 +83,8 @@ export function NewOrderSheet() {
   )
   const selected = packOptions.find((o) => String(o.variantId) === selectedVariantId)
   const price = selected?.price ?? 0
-  const total = price * Number(qty || 0)
+  const isPerKg = selected?.weightKg === 1
+  const total = Math.round(price * Number(qty || 0) * 100) / 100
 
   function handleRiceTypeChange(value: string) {
     setSelectedRiceTypeId(value)
@@ -101,13 +102,24 @@ export function NewOrderSheet() {
     e.preventDefault()
     if (!selected || !selectedRiceType) return
 
+    const quantity = Number(qty)
+    if (!Number.isFinite(quantity) || quantity <= 0) {
+      toast.error("Enter a quantity greater than 0")
+      return
+    }
+    // Per-kg sales can be fractional (0.25, 0.5, 0.75...). Packs/sacks stay whole.
+    if (!isPerKg && !Number.isInteger(quantity)) {
+      toast.error("Packs and sacks must be whole numbers")
+      return
+    }
+
     setSaving(true)
     try {
       await createSale({
         variantId: selected.variantId,
         riceTypeId: selectedRiceType.id!,
         weightKg: selected.weightKg,
-        quantity: Number(qty),
+        quantity,
         unitPrice: selected.price,
         customerName: customerName.trim() || undefined,
       })
@@ -221,8 +233,10 @@ export function NewOrderSheet() {
               </Label>
               <Input
                 type="number"
-                min={1}
-                placeholder="e.g. 5"
+                inputMode={isPerKg ? "decimal" : "numeric"}
+                min={isPerKg ? 0.01 : 1}
+                step={isPerKg ? "any" : 1}
+                placeholder={isPerKg ? "e.g. 0.5" : "e.g. 5"}
                 value={qty}
                 onChange={(e) => setQty(e.target.value)}
                 disabled={!selected}

@@ -27,6 +27,10 @@ function generateReceiptNumber() {
   return `OYUG-${y}-${stamp}`
 }
 
+// Kg values can now be fractional (0.25, 0.5, 0.75...). Round to 3 decimals so
+// repeated subtractions don't leave float dust like 0.30000000000000004.
+const roundKg = (n: number) => Math.round(n * 1000) / 1000
+
 // ─── Main entry point ──────────────────────────────────────────────────────────
 
 export async function createSale(payload: CreateSalePayload): Promise<number> {
@@ -34,7 +38,7 @@ export async function createSale(payload: CreateSalePayload): Promise<number> {
   if (!session) throw new Error("Not logged in — cannot record who made this sale.")
 
   const { variantId, riceTypeId, weightKg, quantity, unitPrice, customerName } = payload
-  const total = unitPrice * quantity
+  const total = Math.round(unitPrice * quantity * 100) / 100
 
   return db.transaction(
     "rw",
@@ -159,9 +163,9 @@ async function deductPerKg(
 
   for (const batch of openedBatches) {
     if (remaining <= 0) break
-    const take = Math.min(batch.open_kg_remaining, remaining)
+    const take = roundKg(Math.min(batch.open_kg_remaining, remaining))
     await db.inventory_batches.update(batch.id!, {
-      open_kg_remaining: batch.open_kg_remaining - take,
+      open_kg_remaining: roundKg(batch.open_kg_remaining - take),
       synced: false,
     })
 
@@ -172,7 +176,7 @@ async function deductPerKg(
       costPerKgSnapshot: po ? po.cost_per_sack / po.sack_kg : 0,
     })
 
-    remaining -= take
+    remaining = roundKg(remaining - take)
   }
 
   // Open new sealed sacks as needed
@@ -192,10 +196,10 @@ async function deductPerKg(
     const sackWeight = po?.sack_kg ?? 50
     const costPerKg = po ? po.cost_per_sack / po.sack_kg : 0
 
-    const take = Math.min(sackWeight, remaining)
+    const take = roundKg(Math.min(sackWeight, remaining))
     await db.inventory_batches.update(sealedBatch.id!, {
       open_sacks_count: sealedBatch.open_sacks_count + 1,
-      open_kg_remaining: sealedBatch.open_kg_remaining + sackWeight - take,
+      open_kg_remaining: roundKg(sealedBatch.open_kg_remaining + sackWeight - take),
       synced: false,
     })
 
@@ -205,7 +209,7 @@ async function deductPerKg(
       costPerKgSnapshot: costPerKg,
     })
 
-    remaining -= take
+    remaining = roundKg(remaining - take)
   }
 
   return deductions
