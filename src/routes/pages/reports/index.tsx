@@ -13,6 +13,7 @@ import {
 import { useReports, emptyReportsFilters } from "@/hooks/use-reports"
 import { formatCurrency } from "@/lib/format"
 import { DatePicker } from "@/components/ui/date-picker"
+import { CashDrawerCheck } from "./cash-drawer-check"
 
 export const Route = createFileRoute("/pages/reports/")({
   component: ReportsPage,
@@ -87,7 +88,7 @@ function SummaryCard({
                 : tone === "negative"
                 ? "text-red-600"
                 : "text-foreground"
-            }`}
+              }`}
           >
             {value}
           </p>
@@ -249,6 +250,9 @@ function ReportsPage() {
           </div>
         </>
       )}
+
+      {/* End-of-day cash check (has its own day picker, independent of the filters above) */}
+      <CashDrawerCheck />
     </div>
   )
 }

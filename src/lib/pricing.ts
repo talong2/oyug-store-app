@@ -63,3 +63,37 @@ export function stockCostRange(
   }
   return min === Infinity ? null : { min, max }
 }
+
+/** A pile of rice still on hand that was bought at one cost per kg. */
+export interface StockLot {
+  kg: number
+  costPerKg: number
+}
+
+/** Kg still in stock per batch (sealed sacks + the opened sack), with that batch's real cost. */
+export function stockLotsOf(
+  batches: InventoryBatch[],
+  purchaseOrdersById: Map<number, PurchaseOrder>,
+): StockLot[] {
+  const lots: StockLot[] = []
+  for (const b of batches) {
+    if (b.status === 2) continue
+    const po = purchaseOrdersById.get(b.purchase_order_id)
+    if (!po) continue
+    const costPerKg = costPerKgOf(po)
+    const sealedKg = Math.max(b.sacks_remaining - b.open_sacks_count, 0) * po.sack_kg
+    const openKg = b.open_sacks_count > 0 ? b.open_kg_remaining ?? 0 : 0
+    const kg = sealedKg + openKg
+    if (kg > 0) lots.push({ kg, costPerKg })
+  }
+  return lots
+}
+
+export function totalLotKg(lots: StockLot[]): number {
+  return lots.reduce((sum, l) => sum + l.kg, 0)
+}
+
+/** Profit if everything on hand sold at this price per kg (uses each batch's real cost). */
+export function profitOnStock(lots: StockLot[], pricePerKg: number): number {
+  return lots.reduce((sum, l) => sum + l.kg * (pricePerKg - l.costPerKg), 0)
+}

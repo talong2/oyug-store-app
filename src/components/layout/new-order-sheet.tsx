@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { Plus, ShoppingCart, Package, Hash, User } from "lucide-react"
+import { Plus, ShoppingCart, Package, Hash, User, Tag } from "lucide-react"
 import {
   Sheet,
   SheetContent,
@@ -26,6 +26,8 @@ import { syncAll } from "@/sync/services/sync.service"
 import { toast } from "sonner"
 import { getErrorMessage } from "@/lib/errors"
 import { useNewOrder } from "@/context/new-order-context"
+import { formatCurrency } from "@/lib/format"
+import { costPerKgOf, latestPurchaseByRiceType } from "@/lib/pricing"
 
 function getVariantLabel(weightKg: number) {
   if (weightKg === 1) return "Per kg"
@@ -46,6 +48,7 @@ export function NewOrderSheet() {
   const [selectedVariantId, setSelectedVariantId] = React.useState("")
   const [qty, setQty] = React.useState("")
   const [customerName, setCustomerName] = React.useState("")
+  const [finalPrice, setFinalPrice] = React.useState("") // optional agreed price for this sale only
   const [saving, setSaving] = React.useState(false)
 
   const riceTypes = useLiveQuery(
@@ -53,6 +56,7 @@ export function NewOrderSheet() {
     [],
   )
   const variants = useLiveQuery(() => db.rice_type_variants.toArray(), [])
+  const purchaseOrders = useLiveQuery(() => db.purchase_orders.toArray(), [])
   const isLoading = riceTypes === undefined || variants === undefined
 
   const riceTypeOptions = React.useMemo(() => {
@@ -86,9 +90,38 @@ export function NewOrderSheet() {
   const isPerKg = selected?.weightKg === 1
   const total = Math.round(price * Number(qty || 0) * 100) / 100
 
+  // Optional agreed price (a discount for this sale only; the product's listed price is unchanged)
+  const finalPriceNum = parseFloat(finalPrice)
+  const hasOverride = finalPrice !== "" && Number.isFinite(finalPriceNum) && finalPriceNum > 0
+  const chargeTotal = hasOverride ? Math.round(finalPriceNum * 100) / 100 : total
+  const adjustment = Math.round((chargeTotal - total) * 100) / 100 // negative = discount
+
+  // Rough cost of what's being sold, from the latest purchase, to warn about selling at a loss
+  const latestCostPerKg = React.useMemo(() => {
+    if (!purchaseOrders || !selectedRiceTypeId) return null
+    const po = latestPurchaseByRiceType(purchaseOrders).get(Number(selectedRiceTypeId))
+    return po ? costPerKgOf(po) : null
+  }, [purchaseOrders, selectedRiceTypeId])
+  const estimatedCost =
+    latestCostPerKg !== null && selected
+      ? latestCostPerKg * selected.weightKg * Number(qty || 0)
+      : null
+  const belowCost = hasOverride && estimatedCost !== null && chargeTotal < estimatedCost
+
   function handleRiceTypeChange(value: string) {
     setSelectedRiceTypeId(value)
     setSelectedVariantId("")
+    setFinalPrice("")
+  }
+
+  function handleVariantChange(value: string) {
+    setSelectedVariantId(value)
+    setFinalPrice("")
+  }
+
+  function handleQtyChange(value: string) {
+    setQty(value)
+    setFinalPrice("") // the agreed price was for the old amount
   }
 
   function resetForm() {
@@ -96,6 +129,7 @@ export function NewOrderSheet() {
     setSelectedVariantId("")
     setQty("")
     setCustomerName("")
+    setFinalPrice("")
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -113,6 +147,11 @@ export function NewOrderSheet() {
       return
     }
 
+    if (finalPrice !== "" && !hasOverride) {
+      toast.error("The agreed price must be more than 0")
+      return
+    }
+
     setSaving(true)
     try {
       await createSale({
@@ -121,6 +160,7 @@ export function NewOrderSheet() {
         weightKg: selected.weightKg,
         quantity,
         unitPrice: selected.price,
+        totalOverride: hasOverride ? chargeTotal : undefined,
         customerName: customerName.trim() || undefined,
       })
 
@@ -196,7 +236,7 @@ export function NewOrderSheet() {
                 </Select>
 
                 <Select
-                  onValueChange={setSelectedVariantId}
+                  onValueChange={handleVariantChange}
                   value={selectedVariantId}
                   required
                   disabled={!selectedRiceTypeId || packOptions.length === 0}
@@ -238,7 +278,7 @@ export function NewOrderSheet() {
                 step={isPerKg ? "any" : 1}
                 placeholder={isPerKg ? "e.g. 0.5" : "e.g. 5"}
                 value={qty}
-                onChange={(e) => setQty(e.target.value)}
+                onChange={(e) => handleQtyChange(e.target.value)}
                 disabled={!selected}
                 required
               />
@@ -257,11 +297,47 @@ export function NewOrderSheet() {
             </div>
 
             {total > 0 && (
-              <div className="flex items-center justify-between rounded-xl bg-muted px-4 py-3">
-                <span className="text-sm text-muted-foreground">Total</span>
-                <span className="text-lg font-bold text-foreground">
-                  ₱{total.toLocaleString()}
-                </span>
+              <div className="flex flex-col gap-1.5">
+                <Label className="text-xs text-muted-foreground flex items-center gap-1.5">
+                  <Tag className="size-3.5" />
+                  Agreed price <span className="text-muted-foreground/60">(optional, for discounts)</span>
+                </Label>
+                <Input
+                  type="number"
+                  inputMode="decimal"
+                  min={0.01}
+                  step="any"
+                  placeholder={`Leave empty to charge ${formatCurrency(total)}`}
+                  value={finalPrice}
+                  onChange={(e) => setFinalPrice(e.target.value)}
+                />
+                {belowCost && estimatedCost !== null && (
+                  <p className="text-[11px] text-red-600">
+                    Below your latest cost ({formatCurrency(estimatedCost)}). You'd lose{" "}
+                    {formatCurrency(estimatedCost - chargeTotal)} on this sale.
+                  </p>
+                )}
+              </div>
+            )}
+
+            {total > 0 && (
+              <div className="rounded-xl bg-muted px-4 py-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-sm text-muted-foreground">Total</span>
+                  <span className="text-lg font-bold text-foreground">
+                    {formatCurrency(chargeTotal)}
+                  </span>
+                </div>
+                {hasOverride && adjustment !== 0 && (
+                  <p className="mt-1 text-right text-[11px] text-muted-foreground">
+                    Listed {formatCurrency(total)} ·{" "}
+                    <span className={adjustment < 0 ? "font-semibold text-emerald-600" : "font-semibold text-amber-600"}>
+                      {adjustment < 0
+                        ? `${formatCurrency(Math.abs(adjustment))} off`
+                        : `${formatCurrency(adjustment)} extra`}
+                    </span>
+                  </p>
+                )}
               </div>
             )}
 

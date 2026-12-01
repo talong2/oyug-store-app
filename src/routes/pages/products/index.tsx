@@ -23,7 +23,13 @@ import { toast } from "sonner"
 import { updateVariantPrice } from "@/services/products.service"
 import { getErrorMessage } from '@/lib/errors'
 import { CostPriceInfo } from "@/components/shared/cost-price-info"
-import { costPerKgOf, latestPurchaseByRiceType, stockCostRange } from "@/lib/pricing"
+import {
+  costPerKgOf,
+  latestPurchaseByRiceType,
+  stockCostRange,
+  stockLotsOf,
+  type StockLot,
+} from "@/lib/pricing"
 
 export const Route = createFileRoute('/pages/products/')({
   component: ProductsPage,
@@ -36,6 +42,7 @@ interface RiceTypeWithVariants extends RiceType {
   latestPurchase?: PurchaseOrder
   latestCostPerKg: number | null
   stockCostRange: { min: number; max: number } | null
+  stockLots: StockLot[]
 }
 
 function getVariantLabel(v: RiceTypeVariant) {
@@ -53,11 +60,13 @@ function PriceCell({
   variant,
   baseKgPrice,
   isAutoComputed,
+  costPerKg,
   onSave,
 }: {
   variant: RiceTypeVariant
   baseKgPrice: number | null
   isAutoComputed: boolean
+  costPerKg: number | null
   onSave: (variantId: number, newPrice: number) => Promise<void>
 }) {
   const [editing, setEditing] = React.useState(false)
@@ -96,7 +105,25 @@ function PriceCell({
   }
 
   if (editing) {
+    // Live preview: what we'd earn (or lose) at the price being typed
+    const draftNum = parseFloat(draft)
+    const draftValid = Number.isFinite(draftNum) && draftNum > 0
+    const profitPerPack =
+      draftValid && costPerKg !== null ? draftNum - costPerKg * variant.weight_kg : null
+    const perKgProfit =
+      profitPerPack !== null ? profitPerPack / variant.weight_kg : null
+    const signed = (n: number) => `${n < 0 ? "-" : "+"}${formatCurrency(Math.abs(n))}`
+    const tone =
+      perKgProfit === null
+        ? ""
+        : perKgProfit < 0
+        ? "text-red-600"
+        : perKgProfit < 1
+        ? "text-amber-700 dark:text-amber-400"
+        : "text-emerald-700 dark:text-emerald-400"
+
     return (
+      <div className="flex flex-col items-end gap-1">
       <div className="flex items-center gap-1">
         <span className="text-muted-foreground text-sm">₱</span>
         <Input
@@ -119,6 +146,19 @@ function PriceCell({
         <button onClick={cancel} className="text-muted-foreground hover:text-destructive transition-colors">
           <X className="size-4" />
         </button>
+      </div>
+      {profitPerPack !== null && perKgProfit !== null && (
+        <p className={`text-[10px] text-right leading-snug ${tone}`}>
+          {variant.weight_kg === 1 ? (
+            <>
+              {signed(perKgProfit)}/kg · {signed(perKgProfit * 25)} half sack ·{" "}
+              {signed(perKgProfit * 50)} sack
+            </>
+          ) : (
+            <>{signed(profitPerPack)} per {variant.weight_kg} kg pack</>
+          )}
+        </p>
+      )}
       </div>
     )
   }
@@ -196,6 +236,7 @@ function RegularRiceCard({
                 variant={variant}
                 baseKgPrice={baseKgPrice}
                 isAutoComputed={isAutoComputed}
+                costPerKg={riceType.latestCostPerKg}
                 onSave={onPriceSave}
               />
             </div>
@@ -209,9 +250,11 @@ function RegularRiceCard({
         )}
 
         <CostPriceInfo
+          title={riceType.name}
           latestPurchase={riceType.latestPurchase}
           latestCostPerKg={riceType.latestCostPerKg}
           stockCostRange={riceType.stockCostRange}
+          stockLots={riceType.stockLots}
           variants={riceType.variants}
           special={false}
           onApply={onPriceSave}
@@ -267,6 +310,7 @@ function SpecialRiceCard({
                 variant={variant}
                 baseKgPrice={null}
                 isAutoComputed={false}
+                costPerKg={riceType.latestCostPerKg}
                 onSave={onPriceSave}
               />
             </div>
@@ -274,9 +318,11 @@ function SpecialRiceCard({
         </div>
 
         <CostPriceInfo
+          title={riceType.name}
           latestPurchase={riceType.latestPurchase}
           latestCostPerKg={riceType.latestCostPerKg}
           stockCostRange={riceType.stockCostRange}
+          stockLots={riceType.stockLots}
           variants={riceType.variants}
           special
           onApply={onPriceSave}
@@ -323,6 +369,10 @@ function ProductsPage() {
         latestPurchase,
         latestCostPerKg: latestPurchase ? costPerKgOf(latestPurchase) : null,
         stockCostRange: stockCostRange(
+          (batches ?? []).filter((b) => b.rice_type_id === rt.id),
+          poById,
+        ),
+        stockLots: stockLotsOf(
           (batches ?? []).filter((b) => b.rice_type_id === rt.id),
           poById,
         ),

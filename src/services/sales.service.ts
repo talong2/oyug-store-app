@@ -9,6 +9,11 @@ export interface CreateSalePayload {
   weightKg: number // pack size of the variant sold — 1 means "per kg"
   quantity: number // number of packs, or kg if weightKg === 1
   unitPrice: number
+  /**
+   * Optional agreed price for the whole sale (e.g. a negotiated discount).
+   * When set, this is what gets recorded as the sale total instead of unitPrice × quantity.
+   */
+  totalOverride?: number
   customerName?: string
 }
 
@@ -37,8 +42,14 @@ export async function createSale(payload: CreateSalePayload): Promise<number> {
   const session = await getSession()
   if (!session) throw new Error("Not logged in — cannot record who made this sale.")
 
-  const { variantId, riceTypeId, weightKg, quantity, unitPrice, customerName } = payload
-  const total = Math.round(unitPrice * quantity * 100) / 100
+  const { variantId, riceTypeId, weightKg, quantity, unitPrice, totalOverride, customerName } = payload
+  if (totalOverride !== undefined && !(Number.isFinite(totalOverride) && totalOverride > 0)) {
+    throw new Error("The agreed price must be more than 0.")
+  }
+  const total =
+    totalOverride !== undefined
+      ? Math.round(totalOverride * 100) / 100
+      : Math.round(unitPrice * quantity * 100) / 100
 
   return db.transaction(
     "rw",

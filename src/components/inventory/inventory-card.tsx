@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Package, Plus, Layers, ChevronDown, ChevronUp, Sparkles } from "lucide-react"
 import { StockBar } from "./stock-bar"
 import { SackPills } from "./sack-pills"
+import { CostPriceInfo } from "@/components/shared/cost-price-info"
 import { formatCurrency } from "@/lib/format"
 import {
   computeStockSummary,
@@ -81,6 +82,15 @@ export function InventoryCard({ riceType, onAddStock }: InventoryCardProps) {
           <StockBar summary={summary} />
         </div>
         <SackPills summary={summary} />
+        <CostPriceInfo
+          title={riceType.name}
+          latestPurchase={riceType.latestPurchase}
+          latestCostPerKg={riceType.latestCostPerKg}
+          stockCostRange={riceType.stockCostRange}
+          stockLots={riceType.stockLots}
+          variants={riceType.variants}
+          special={special}
+        />
       </CardHeader>
 
       <CardContent className="px-4 pb-3 pt-1">

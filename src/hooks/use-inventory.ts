@@ -2,7 +2,13 @@ import * as React from "react"
 import { useLiveQuery } from "dexie-react-hooks"
 import { db } from "@/db/db"
 import type { RiceType, RiceTypeVariant, InventoryBatch, PurchaseOrder, Supplier } from "@/db/db"
-import { costPerKgOf, latestPurchaseByRiceType, stockCostRange } from "@/lib/pricing"
+import {
+  costPerKgOf,
+  latestPurchaseByRiceType,
+  stockCostRange,
+  stockLotsOf,
+  type StockLot,
+} from "@/lib/pricing"
 
 export { formatKg } from "@/lib/format"
 
@@ -84,6 +90,8 @@ export interface RiceTypeWithInventory extends RiceType {
   latestCostPerKg: number | null
   /** Lowest/highest cost per kg among batches that still have stock. */
   stockCostRange: { min: number; max: number } | null
+  /** Kg on hand, grouped by the cost they were bought at. */
+  stockLots: StockLot[]
 }
 
 export function useInventory(): UseInventoryResult {
@@ -116,6 +124,7 @@ export function useInventory(): UseInventoryResult {
         latestPurchase,
         latestCostPerKg: latestPurchase ? costPerKgOf(latestPurchase) : null,
         stockCostRange: stockCostRange(typeBatches, poById),
+        stockLots: stockLotsOf(typeBatches, poById),
       }
     })
   }, [riceTypes, variants, batches, purchaseOrders])
